@@ -1,4 +1,4 @@
-# Particle Filter for Robot Tracking — Interactive
+# Particle Filter for Robot Tracking
 
 This interactive README runs a simple particle filter simulation directly in the browser. Open this file in a browser (or use GitHub Pages) to interact with sliders and controls. No external libraries required.
 
