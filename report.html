@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Particle Filter Report - CSL7650</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            background-color: #f9f9f9;
+            color: #333;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            max-width: 900px;
+            margin: 20px auto;
+            padding: 25px;
+            background-color: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 2px solid #e0e0e0;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #2980b9;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 5px;
+            margin-top: 40px;
+        }
+        h3 {
+            color: #34495e;
+            margin-top: 30px;
+        }
+        .header-info {
+            background-color: #ecf0f1;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+        .header-info p {
+            margin: 5px 0;
+            font-size: 1.1em;
+        }
+        ul, ol {
+            padding-left: 20px;
+        }
+        li {
+            margin-bottom: 10px;
+        }
+        video {
+            max-width: 100%;
+            border-radius: 5px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            margin-top: 10px;
+        }
+        figure {
+            margin: 20px 0;
+            padding: 0;
+        }
+        figcaption {
+            text-align: center;
+            font-style: italic;
+            color: #555;
+            margin-top: 5px;
+        }
+        code {
+            background-color: #eee;
+            padding: 2px 5px;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Analysis of a Particle Filter for Robot Tracking</h1>
+
+        <div class="header-info">
+            <p><strong>Course:</strong> Autonomous Systems (CSL7650)</p>
+            <p><strong>Team Members:</strong></p>
+            <ul>
+                <li>Advait Gaur (B22CS004)</li>
+                <li>Anushka Singh (B22AI008)</li>
+            </ul>
+        </div>
+
+        <h2>Abstract</h2>
+        <p>In this report, we detail our implementation and analysis of a particle filter for tracking a robot in a dynamic 2D environment. Our robot moves with non-linear motion, and our filter estimates its state (x, y, &theta;) using noisy sensor measurements from known landmarks. We implemented the core filter steps: propagate, update, and resample. This report presents a series of experiments we conducted to analyze the filter's performance based on the number of particles, the process (motion) noise, and the measurement (sensor) noise. We discuss our results, the key challenges we faced, and the common failure modes of the particle filter algorithm.</p>
+
+        <h2>1. Introduction</h2>
+        <p>State estimation is a fundamental problem in robotics. It involves estimating the internal state of a system, such as a robot's position and orientation, from noisy sensor data. The particle filter, also known as a Sequential Monte Carlo (SMC) method, is a powerful Bayesian filter well-suited for non-linear and non-Gaussian systems where filters like the Kalman Filter might struggle.</p>
+        <p>For this project, we implemented a particle filter to solve the "kidnapped robot problem" in a simulated environment. We created a robot with a non-linear motion model that moves in a 2D plane with known landmarks. Our goal was to track the robot's true pose by maintaining a set of weighted hypotheses (particles) and updating them based on noisy sensor data.</p>
+        <p>We implemented the three core steps:</p>
+        <ol>
+            <li><b>Propagate:</b> We predicted the next state of all particles using the motion model.</li>
+            <li><b>Update:</b> We updated the importance weight of each particle based on how well its state explained the sensor measurements.</li>
+            <li><b>Resample:</b> We redistributed particles to favor those with higher weights, eliminating low-weight hypotheses.</li>
+        </ol>
+
+        <h2>2. Methodology</h2>
+        <p>We defined the robot's state as <b>x</b> = [x, y, &theta;], where (x, y) is the position and &theta; is the orientation. Our filter maintains a set of N particles, X = {<b>x</b><sub>i</sub>, w<sub>i</sub>}<sup>N</sup><sub>i=1</sub>, where <b>x</b><sub>i</sub> is the state of the i-th particle and w<sub>i</sub> is its importance weight.</p>
+
+        <h3>2.1 Propagate (Prediction Step)</h3>
+        <p>In this step, we moved each particle according to the robot's motion command (1m forward, 10&deg; left turn), adding independent Gaussian noise to simulate motor inaccuracies. Our state update equations were:</p>
+        <p>
+            &theta;<sub>i, t</sub> = &theta;<sub>i, t-1</sub> + &Delta;&theta; + N(0, &sigma;<sub>turn</sub>)<br>
+            x<sub>i, t</sub> = x<sub>i, t-1</sub> + (dist + N(0, &sigma;<sub>dist</sub>)) &middot; cos(&theta;<sub>i, t</sub>)<br>
+            y<sub>i, t</sub> = y<sub>i, t-1</sub> + (dist + N(0, &sigma;<sub>dist</sub>)) &middot; sin(&theta;<sub>i, t</sub>)
+        </p>
+        <p>This step predicted the new belief in the robot's position, causing the particle cloud to spread and move.</p>
+
+        <h3>2.2 Update (Measurement Step)</h3>
+        <p>When our simulated robot received sensor measurements (distances to landmarks), we updated the weight of each particle. The weight w<sub>i</sub> is the likelihood of observing the true measurements Z given the particle's state. We used the Gaussian PDF for this:</p>
+        <p>Likelihood = (1 / sqrt(2&pi;&sigma;<sub>m</sub><sup>2</sup>)) &middot; exp(- (z<sub>k</sub> - &#37;<sub>i,k</sub>)<sup>2</sup> / (2&sigma;<sub>m</sub><sup>2</sup>))</p>
+        <p>where z<sub>k</sub> is the true measurement for landmark k, &#37;<sub>i,k</sub> is the hypothetical measurement from particle i, and &sigma;<sub>m</sub> is the measurement noise. The total weight was the product of likelihoods for all landmarks. Finally, we normalized all weights.</p>
+
+        <h3>2.3 Resampling</h3>
+        <p>To combat particle impoverishment, we resampled the particle set using Systematic Resampling. This step eliminated particles with low weights and duplicated particles with high weights, favoring more likely hypotheses. After resampling, we reset all particle weights to a uniform value of 1/N.</p>
+
+        <h2>3. Experiments and Results</h2>
+        <p>We conducted three sets of experiments to analyze our filter's performance. The results are shown in the embedded videos below.</p>
+
+        <h3>3.1 Experiment 1: Effect of Particle Count (N)</h3>
+        <p>This experiment tested the filter's accuracy by varying the number of particles.</p>
+        
+        <h4>Video 1: N = 20 Particles</h4>
+        <p><b>Observations:</b> We immediately saw that with only 20 particles, the filter's performance was very poor. The particle cloud was extremely sparse, and the resulting variance was high. The filter's estimate was 'jumpy,' often lagging behind the true robot. We also noted that the filter was at high risk of losing the robot entirely, as the few particles couldn't effectively cover the state space.</p>
+        <figure>
+            <video src="20_Particle.mp4" controls width="800">Your browser does not support the video tag.</video>
+            <figcaption>Experiment 1.1: N = 20 Particles</figcaption>
+        </figure>
+
+        <h4>Video 2: N = 100 Particles</h4>
+        <p><b>Observations:</b> With 100 particles, we saw a dramatic improvement. This served as our baseline. The particle cloud was much denser and successfully converged on the true robot's position. The tracking was stable, the variance was low, and the filter's estimate was accurate. It successfully followed the robot through its non-linear path without any issues.</p>
+        <figure>
+            <video src="100_Particle.mp4" controls width="800">Your browser does not support the video tag.</video>
+            <figcaption>Experiment 1.2: N = 100 Particles</figcaption>
+        </figure>
+
+        <h4>Video 3: N = 1000 Particles</h4>
+        <p><b>Observations:</b> When we increased the count to 1000 particles, the filter's performance was excellent. The particle cloud was extremely dense and formed a very tight cluster around the true robot's state. The variance was minimal. We did note, however, that while it was more accurate than N=100, the improvement was not as dramatic as the jump from N=20 to N=100. This highlighted the trade-off between accuracy and computational cost.</p>
+        <figure>
+            <video src="1000_Particle.mp4" controls width="800">Your browser does not support the video tag.</video>
+            <figcaption>Experiment 1.3: N = 1000 Particles</figcaption>
+        </figure>
+
+        <h3>3.2 Experiment 2: Effect of Process Noise</h3>
+        <p>This experiment tested a mismatch between the filter's motion model and the true robot's motion. The true robot had high motion noise, but we configured our filter to believe the noise was very low.</p>
+        <p><b>Observations:</b> This was our first major failure case. The true robot was moving erratically (high process noise), but we told our filter to be very confident in its motion model (low process noise). We observed that the filter's particles followed its *believed* path, not the robot's *true* path. When the sensor measurements contradicted the filter's prediction, the filter 'ignored' them, leading to all particle weights dropping to near-zero. The filter diverged and never recovered.</p>
+        <figure>
+            <video src="Process_Noise.mp4" controls width="800">Your browser does not support the video tag.</video>
+            <figcaption>Experiment 2: Process Noise Mismatch (A Failure Case)</figcaption>
+        </figure>
+
+        <h3>3.3 Experiment 3: Effect of Measurement Noise</h3>
+        <p>This experiment tested how our filter handled noisy sensors and mismatches in its sensor model.</p>
+        
+        <h4>Video 5: High True Noise (<code>TRUE_MEASUREMENT_SIGMA = 1.0</code>)</h4>
+        <p><b>Observations:</b> In this experiment, the robot's sensors were very unreliable. We configured our filter to *know* this. We observed that the filter compensated by 'trusting' its motion model more than the sensors. As a result, the particle cloud was much more spread out (higher variance) and was slower to 'snap' to the robot's position. The tracking was 'lazier' but still generally followed the robot's path, as it didn't over-react to any single bad measurement.</p>
+        <figure>
+            <video src="Measurement_Noise_high.mp4" controls width="800">Your browser does not support the video tag.</video>
+            <figcaption>Experiment 3.1: High Sensor Noise (Sigma = 1.0)</figcaption>
+        </figure>
+        
+        <h4>Video 6: Low True Noise (<code>TRUE_MEASUREMENT_SIGMA = 0.1</code>)</h4>
+        <p><b>Observations:</b> Here, the sensors were very accurate. We observed that the filter's particle cloud converged very tightly and rapidly. As soon as a measurement came in, the weights for particles far from the true position were immediately crushed, and the resampling step created a very dense, accurate cluster. This showed us that with good sensors, the filter can be extremely precise.</p>
+        <figure>
+            <video src="Measurement_Noise_low.mp4" controls width="800">Your browser does not support the video tag.</video>
+            <figcaption>Experiment 3.2: Low Sensor Noise (Sigma = 0.1)</figcaption>
+        </figure>
+
+        <h2>4. Discussion</h2>
+        <h3>4.1 Challenges We Faced</h3>
+        <ul>
+            <li><b>Tuning Parameters:</b> The most significant challenge we faced was tuning the filter's noise parameters. If our filter's "belief" about the world didn't match reality, performance degraded significantly, as we saw in Experiments 2 and 3.</li>
+            <li><b>Particle Impoverishment:</b> In our early tests (especially with low N), we often saw that the resampling step would select only a few unique particles. This killed the filter's diversity and caused it to fail. Using Systematic Resampling helped mitigate this.</li>
+            <li><b>Implementation Details:</b> We found it was critical to correctly handle angle normalization (keeping &theta; between -&pi; and &pi;) and to ensure all our weight calculations were numerically stable (e.g., adding a tiny value before normalization to avoid division by zero).</li>
+        </ul>
+
+        <h3>4.2 Failure Cases</h3>
+        <ol>
+            <li><b>The Kidnapped Robot Problem:</b> If we manually moved the robot to a new location, all particles would have near-zero weights, and the filter could not recover.</li>
+            <li><b>Incorrect Model (Over-Confidence):</b> As we demonstrated in Experiment 2, if the filter is "over-confident" in a wrong model (assumes low noise when it's high), it will diverge.</li>
+            <li><b>Insufficient Particles:</b> As Experiment 1 showed, if N is too low, the filter provides a poor approximation of the belief and can easily lose the robot.</li>
+        </ol>
+
+        <h2>5. Conclusion</h2>
+        <p>Through this project, we successfully demonstrated the implementation of a particle filter for robot localization. Our experiments confirmed that the filter's performance scales directly with the number of particles (N) and is highly sensitive to the correct tuning of its internal noise models. The particle filter proved to be a robust and effective method for tracking non-linear systems, providing us with a practical foundation in Bayesian state estimation.</p>
+    </div>
+</body>
+</html>
